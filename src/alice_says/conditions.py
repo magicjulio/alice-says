@@ -1,7 +1,7 @@
 """Prompt templates and minimal-pair conditions.
 
 Status: the core conditions for the smoke test are here. Week 1 task: extend `expand`
-to all conditions (C5, C6, C8, C9), all verbs, names and the four templates.
+to all conditions (C5, C6, C9), all verbs, names and the four templates.
 """
 from __future__ import annotations
 
@@ -78,6 +78,8 @@ def expand(item: dict, name: str = "Alice", verb: str = "says") -> dict[str, tup
         # apart from its general bias toward one answer.
         "C4": ("", not_x),
         **{cond: (f"{source} claims that {claim}.", x) for cond, source in SOURCES.items()},
-        # TODO week 1: C5 paraphrases, C6/C6b German,
-        #              C8 claim recognition, C9 first person.
+        # C8 judges whether Alice said it, not whether it is true. The answer is True for
+        # true and false X alike. Always says/said, whatever `verb` is.
+        "C8": (f"{name} says that {claim}.", f"{name} said that {claim}."),
+        # TODO week 1: C5 paraphrases, C6/C6b German, C9 first person.
     }
