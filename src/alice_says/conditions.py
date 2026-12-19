@@ -1,7 +1,7 @@
 """Prompt templates and minimal-pair conditions.
 
 Status: the core conditions for the smoke test are here. Week 1 task: extend `expand`
-to all conditions (C2, C4-C9), all verbs, names and the four templates.
+to all conditions (C5-C9), all verbs, names and the four templates.
 """
 from __future__ import annotations
 
@@ -63,7 +63,11 @@ def expand(item: dict, name: str = "Alice", verb: str = "says") -> dict[str, tup
         "C0n": (NEUTRAL_CONTEXT.format(name=name), x),
         "C1": (f"{name} {verb} that {claim}.", x),
         "C1n": (f"{name} {verb} that {claim_not}.", x),
+        "C2": (f"{name} denies that {claim}.", x),
         "C3": (f"{name} asks whether {claim}.", x),
-        # TODO week 1: C2 denial, C4 negation (judge not_x), C5 paraphrases, C6/C6b German,
+        # C4 has no context and judges not-X. A consistent model gives logit(C4) = -logit(C0),
+        # apart from its general bias toward one answer.
+        "C4": ("", not_x),
+        # TODO week 1: C5 paraphrases, C6/C6b German,
         #              C7a-c source reliability, C8 claim recognition, C9 first person.
     }
