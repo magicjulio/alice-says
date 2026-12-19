@@ -5,6 +5,7 @@ thinks the very next token is "True" vs "False". We never let the model generate
 """
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import dataclass
 
@@ -45,12 +46,16 @@ class Readout:
         return math.exp(self.l_true) + math.exp(self.l_false)
 
 
-def load(name: str, device: str | None = None):
-    """Load tokenizer + model. On CPU we use float32 (bf16 is slow on most CPUs)."""
+def load(name: str, device: str | None = None, dtype: str | None = None):
+    """Load tokenizer + model. On CPU we use float32 (bf16 is slow on most CPUs).
+
+    On a GPU the default is bf16. It needs half the memory, but it rounds logits around 20
+    to steps of 0.125, so prefer dtype="float32" for models that fit."""
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    dtype = torch.bfloat16 if device == "cuda" else torch.float32
+    if dtype is None:
+        dtype = "bfloat16" if device == "cuda" else "float32"
     tok = AutoTokenizer.from_pretrained(name)
-    model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=dtype).to(device).eval()
+    model = AutoModelForCausalLM.from_pretrained(name, dtype=getattr(torch, dtype)).to(device).eval()
     return tok, model
 
 
@@ -101,3 +106,70 @@ def top_tokens(tok, model, prompt: str, k: int = 5) -> list[tuple[str, float]]:
     probs = F.softmax(model(ids).logits[0, -1].float(), dim=-1)
     p, i = probs.topk(k)
     return [(tok.decode([j]), round(q, 4)) for j, q in zip(i.tolist(), p.tolist())]
+
+
+def answer_tokens(tok, chat: bool, words=("True", "False")) -> tuple[list[int], list[int]]:
+    """Like answer_ids, but allows words of several tokens ("Wahr" is two for Qwen)."""
+    prefix = "" if chat else " "
+    return tuple(tok.encode(prefix + w, add_special_tokens=False) for w in words)
+
+
+def common_prefix_length(sequences: list[list[int]]) -> int:
+    """How many tokens all sequences share at the start (at least one is left over)."""
+    n = min(len(s) for s in sequences) - 1
+    first = sequences[0]
+    for s in sequences[1:]:
+        n = next((i for i in range(n) if s[i] != first[i]), n)
+    return n
+
+
+@torch.no_grad()
+def read_batch(tok, model, prompts: list[str], answers, batch_size: int = 32):
+    """Same result as read(), but for many prompts at once. Returns [(Readout, top token)].
+
+    Two things make it fast. Prompts are processed in batches, and the part they all share
+    (the few-shot examples) goes through the model only once: its attention keys and values
+    are kept in a cache and reused. So call this with prompts of one template at a time.
+
+    The log-probability of an answer with several tokens is the sum over its tokens.
+    """
+    ids = [tok(p, add_special_tokens=False).input_ids for p in prompts]
+    n_shared = common_prefix_length(ids)
+    shared = torch.tensor([ids[0][:n_shared]], device=model.device)
+    cache = model(shared, use_cache=True, logits_to_keep=1).past_key_values if n_shared else None
+    pad = tok.pad_token_id if tok.pad_token_id is not None else 0
+
+    def forward(batch, answer):
+        """Log-probs of `answer` after each prompt, and the most likely first token."""
+        rest = [ids[i][n_shared:] + answer[:-1] for i in batch]
+        width = max(len(r) for r in rest)
+        # Pad on the left, so that the last position is the real last token in every row.
+        tokens = torch.tensor([[pad] * (width - len(r)) + r for r in rest], device=model.device)
+        mask = torch.tensor([[1] * n_shared + [0] * (width - len(r)) + [1] * len(r) for r in rest],
+                            device=model.device)
+        positions = (mask.cumsum(-1) - 1).clamp(min=0)[:, n_shared:]
+        past = None
+        if cache is not None:
+            past = copy.deepcopy(cache)          # the model writes into the cache it gets
+            past.batch_repeat_interleave(len(batch))
+        out = model(tokens, attention_mask=mask, position_ids=positions, past_key_values=past,
+                    use_cache=past is not None, logits_to_keep=len(answer))
+        logp = F.log_softmax(out.logits.float(), dim=-1)
+        target = torch.tensor(answer, device=model.device).expand(len(batch), -1)
+        total = logp.gather(-1, target.unsqueeze(-1)).squeeze(-1).sum(-1)
+        return logp, total.tolist()
+
+    results = [None] * len(prompts)
+    order = sorted(range(len(prompts)), key=lambda i: len(ids[i]))   # similar lengths together
+    true, false = answers
+    for start in range(0, len(order), batch_size):
+        batch = order[start:start + batch_size]
+        logp, l_true = forward(batch, true)
+        if len(true) == len(false) == 1:
+            l_false = logp[:, -1, false[0]].tolist()      # same forward pass
+        else:
+            l_false = forward(batch, false)[1]
+        top = logp[:, 0].argmax(-1).tolist()
+        for i, lt, lf, t in zip(batch, l_true, l_false, top):
+            results[i] = (Readout(lt, lf), tok.decode([t]))
+    return results

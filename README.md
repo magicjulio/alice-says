@@ -10,7 +10,7 @@ Status: work in progress (started Dec 2026). Part of the AI Safety Hannover Scie
 
 ```bash
 # setup: local .venv with CPU torch (no GPU needed for development)
-uv venv .venv --python 3.10
+uv venv .venv --python 3.13
 uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu torch
 uv pip install --python .venv/bin/python -r requirements.txt
 

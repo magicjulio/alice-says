@@ -1,6 +1,6 @@
 # CPU-friendly dev setup. On a GPU machine (Colab) additionally: vllm
 torch>=2.3
-transformers>=4.51   # Qwen3 support
+transformers>=4.56   # Qwen3 support, dtype argument
 accelerate
 numpy
 pandas

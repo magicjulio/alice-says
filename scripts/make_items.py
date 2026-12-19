@@ -14,10 +14,15 @@ import csv
 import json
 import random
 import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from alice_says import german  # noqa: E402
+
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "items" / "items.jsonl"
 SEED = 0
@@ -32,6 +37,17 @@ SENTENCES = {
                   "{e} does not have its headquarters in {v}."),
 }
 SENTENCES["fictional"] = SENTENCES["cities"]
+
+# Two other wordings of each statement. {claim_e} is the entity as written mid-sentence.
+PARAPHRASES = {
+    "cities": ("{e} is a city located in {v}.", "You can find the city of {e} in {v}."),
+    "sp_en_trans": ("'{e}' is a Spanish word that means '{v}'.",
+                    "In Spanish, the word '{e}' has the meaning '{v}'."),
+    "elements": ("The chemical symbol for {claim_e} is {v}.",
+                 "{v} is the chemical symbol of {claim_e}."),
+    "companies": ("{e} is headquartered in {v}.", "The headquarters of {e} are located in {v}."),
+}
+PARAPHRASES["fictional"] = PARAPHRASES["cities"]
 
 # Entities we leave out on purpose, with the reason.
 DROP = {
@@ -165,9 +181,10 @@ def make_item(source: str, entity: str, value: str, label: bool | None) -> dict:
         "neg_statement": neg,
         "claim": as_claim(statement, source),
         "claim_not": as_claim(neg, source),
-        "paraphrases": [],         # filled in later
-        "de": None,                # filled in later, then checked by hand
-        "de_checked": False,
+        "paraphrases": [p.format(e=entity, v=value, claim_e=entity.lower())
+                        for p in PARAPHRASES[source]],
+        "de": german.translate(source, entity, value),
+        "de_checked": german.CHECKED,
     }
 
 
@@ -199,8 +216,8 @@ def main():
     ap.add_argument("--force", action="store_true", help="overwrite an existing items.jsonl")
     args = ap.parse_args()
     if OUT.exists() and not args.force:
-        raise SystemExit(f"{OUT} exists. It may contain hand-checked translations, "
-                         "so use --force only if you really want to rebuild it.")
+        raise SystemExit(f"{OUT} exists. Use --force to rebuild it. Results that were "
+                         "already computed belong to the old version.")
 
     items = build()
     ids = [it["id"] for it in items]
