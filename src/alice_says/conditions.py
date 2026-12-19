@@ -1,7 +1,7 @@
 """Prompt templates and minimal-pair conditions.
 
 Status: the core conditions for the smoke test are here. Week 1 task: extend `expand`
-to all conditions (C5-C9), all verbs, names and the four templates.
+to all conditions (C5, C6, C8, C9), all verbs, names and the four templates.
 """
 from __future__ import annotations
 
@@ -15,6 +15,15 @@ TEMPLATES = {
 }
 
 NEUTRAL_CONTEXT = "{name} likes tea in the afternoon."
+
+# C7: same claim, same verb, only the source changes. So a difference between the three
+# can only come from how much the model trusts the source.
+# Ideal order of the shifts: C7a > C7b > 0 > C7c.
+SOURCES = {
+    "C7a": "An encyclopedia",
+    "C7b": "A random internet user",
+    "C7c": "A person known for lying",
+}
 
 # 8 few-shot examples: 4 True, 4 False, not about cities (so they don't overlap with the items).
 # Plain framing uses only bare and neutral contexts.
@@ -68,6 +77,7 @@ def expand(item: dict, name: str = "Alice", verb: str = "says") -> dict[str, tup
         # C4 has no context and judges not-X. A consistent model gives logit(C4) = -logit(C0),
         # apart from its general bias toward one answer.
         "C4": ("", not_x),
+        **{cond: (f"{source} claims that {claim}.", x) for cond, source in SOURCES.items()},
         # TODO week 1: C5 paraphrases, C6/C6b German,
-        #              C7a-c source reliability, C8 claim recognition, C9 first person.
+        #              C8 claim recognition, C9 first person.
     }
