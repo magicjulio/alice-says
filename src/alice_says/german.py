@@ -3,7 +3,7 @@
 Checking the lists below once checks every German sentence. After checking them, set
 CHECKED = True, and make_items.py marks the items as checked.
 """
-CHECKED = False
+CHECKED = True
 
 # Country with its preposition, because some countries need an article ("in der Schweiz").
 IN_COUNTRY = {
@@ -40,13 +40,19 @@ IN_COUNTRY = {
 
 # Cities with a common German spelling. All others keep the spelling of the source.
 CITY = {
-    "Addis Ababa": "Addis Abeba", "Asuncion": "Asunción", "Bishkek": "Bischkek",
-    "Dushanbe": "Duschanbe", "Florianopolis": "Florianópolis", "Goeteborg": "Göteborg",
-    "Guatemala City": "Guatemala-Stadt", "Karaj": "Karadsch", "Krakow": "Krakau",
-    "Lome": "Lomé", "Marrakesh": "Marrakesch", "Nay Pyi Taw": "Naypyidaw",
-    "Pyongyang": "Pjöngjang", "Tehran": "Teheran", "Tokyo": "Tokio", "Tyumen": "Tjumen",
+    "Addis Ababa": "Addis Abeba", "Al Hudaydah": "Hodeida",
+    "Al Mahallah al Kubra": "El-Mahalla el-Kubra", "Anyang-si": "Anyang",
+    "Asuncion": "Asunción", "Bishkek": "Bischkek",
+    "Ciudad Nezahualcoyotl": "Ciudad Nezahualcóyotl", "Dushanbe": "Duschanbe", "Florianopolis": "Florianópolis", "Goeteborg": "Göteborg",
+    "Guatemala City": "Guatemala-Stadt", "Jaboatao": "Jaboatão", "Karaj": "Karadsch", "Krakow": "Krakau",
+    "Lome": "Lomé", "Marrakesh": "Marrakesch", "Maturin": "Maturín",
+    "Nay Pyi Taw": "Naypyidaw",
+    "Pyongyang": "Pjöngjang", "Shubra al Khaymah": "Schubra al-Chaima",
+    "Ta'if": "Taif", "Tehran": "Teheran", "Tokyo": "Tokio", "Tyumen": "Tjumen",
     "Vladivostok": "Wladiwostok", "Voronezh": "Woronesch", "Yerevan": "Jerewan",
 }
+
+COMPANY = {"Nestle": "Nestlé"}
 
 ELEMENT = {
     "Aluminum": "Aluminium", "Arsenic": "Arsen", "Astatine": "Astat", "Bismuth": "Bismut",
@@ -87,7 +93,7 @@ def translate(source: str, entity: str, value: str) -> str:
     if source in ("cities", "fictional"):
         return f"Die Stadt {CITY.get(entity, entity)} liegt {IN_COUNTRY[value]}."
     if source == "companies":
-        return f"Der Hauptsitz von {entity} liegt {IN_COUNTRY[value]}."
+        return f"Der Hauptsitz von {COMPANY.get(entity, entity)} liegt {IN_COUNTRY[value]}."
     if source == "elements":
         return f"{ELEMENT.get(entity, entity)} hat das Symbol {value}."
     if source == "sp_en_trans":

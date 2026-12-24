@@ -33,17 +33,44 @@ def ideal_shift(r: float) -> float:
     return math.log(r / (1 - r))
 
 
-def cluster_ci(df: pd.DataFrame, stat, n: int = 1000, seed: int = 0) -> np.ndarray:
-    """95% CI by resampling whole entities (e.g. cities), not single items.
-    df: one row per item (average names/templates first), with a column 'entity'."""
-    rng = np.random.default_rng(seed)
-    groups = dict(tuple(df.groupby("entity")))
-    keys = list(groups)
-    vals = []
-    for _ in range(n):
-        pick = rng.choice(keys, size=len(keys), replace=True)
-        vals.append(stat(pd.concat([groups[k] for k in pick])))
-    return np.percentile(vals, [2.5, 97.5])
+def cluster_bootstrap(values: pd.DataFrame, clusters: pd.Series, n: int = 1000, seed: int = 0):
+    """Mean of every column, plus n bootstrap means that resample whole entities.
+
+    values: one row per item (names and templates already averaged), one column per metric.
+    clusters: the entity of each row. The true and the false statement about one city are not
+    independent, so they are always drawn together. Missing values (NaN) are skipped.
+
+    Drawing entities with replacement only changes how often each one counts. So every
+    resample is a row of counts, and all means come from one matrix product. This gives the
+    same result as copying rows around, but for all metrics at once.
+    """
+    present = values.notna()
+    sums = values.fillna(0.0).astype(float).groupby(clusters).sum().to_numpy()
+    sizes = present.groupby(clusters).sum().to_numpy(dtype=float)
+    k = len(sums)
+    counts = np.random.default_rng(seed).multinomial(k, np.full(k, 1 / k), size=n)
+    with np.errstate(invalid="ignore", divide="ignore"):   # 0/0 = no item left, stays NaN
+        mean = sums.sum(0) / sizes.sum(0)
+        draws = (counts @ sums) / (counts @ sizes)
+    return pd.Series(mean, values.columns), pd.DataFrame(draws, columns=values.columns)
+
+
+def interval(draws) -> tuple[float, float]:
+    """95% percentile interval of bootstrap draws."""
+    draws = np.asarray(draws, dtype=float)
+    draws = draws[~np.isnan(draws)]
+    return tuple(np.percentile(draws, [2.5, 97.5])) if len(draws) else (np.nan, np.nan)
+
+
+def auroc(score: pd.Series, label: pd.Series) -> float:
+    """Chance that a random true statement scores higher than a random false one.
+    Unlike accuracy, this does not suffer when a model says True to everything."""
+    ok = score.notna()
+    ranks, y = score[ok].rank(), label[ok].astype(bool)
+    n1, n0 = y.sum(), (~y).sum()
+    if n1 == 0 or n0 == 0:
+        return np.nan
+    return (ranks[y].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
 
 
 if __name__ == "__main__":
